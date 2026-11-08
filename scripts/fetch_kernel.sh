@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download a finished Kaggle kernel's output and keep its log.
 #   scripts/fetch_kernel.sh audit-a      -> outputs/kaggle/audit-a/ + logs/kaggle/
-#   OWNER=nargisakterr scripts/fetch_kernel.sh eft-scale   (kernel pushed from another account)
+#   OWNER=<user> scripts/fetch_kernel.sh eft-scale   (kernel pushed from another account)
 set -e
 cd "$(dirname "$0")/.."
 k="$1"

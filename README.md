@@ -1,127 +1,165 @@
-# Zoom equivariance of metric depth models
+# Zoom In, Scale Out
 
-Code and results for *Zoom In, Scale Out: Metric Depth Models Mistake Digital Zoom for Moving Closer*
-(CVPR 2027 submission, under double-blind review: do not link this repository from the paper).
+**Metric Depth Models Mistake Digital Zoom for Moving Closer**
+
+*CVPR 2027 submission (under double-blind review).*
 
 ![A KITTI image at 1x, 2x and 3x digital zoom: Depth Anything V2 moves the scene closer](outputs/figures/teaser_kitti.png)
 
-**Main results** (800 images from KITTI, NYUv2 and DIODE):
+Digital zoom (crop the centre, resize back) changes the camera, not the scene. The focal length grows by the zoom
+factor *s* and the true depth stays the same. We use this as a free, exact test for metric depth models and find
+that most of them read a zoom as the camera moving closer.
 
-- Depth Anything V2 has α = 0.95: it reads a zoom almost entirely as moving closer.
-- Models that predict their own camera close only part of the gap (α ≈ 0.31–0.36), and their focal grows too little.
-- Given the true camera, Depth Pro and DA3-Nested keep their depth (α ≈ 0): the error is in the focal head.
-- FocalUnshrink, a label- and training-free correction, brings Depth Pro to α = 0.04.
-- Self-consistency fine-tuning with a blur-invariance term (EFT+B) brings DA-V2-S to α = 0.05 on KITTI and 0.07 on NYUv2.
+We measure two numbers per image, with no depth labels needed:
 
-A centred crop followed by a resize is an exact digital zoom: the focal length is multiplied by the zoom
-factor s and the depth of the scene does not change. Fitting the predicted depth and focal to powers of s gives
-two label-free exponents per image:
+- **α**, depth exponent: depth ∝ s<sup>−α</sup> (ideal 0)
+- **β**, focal exponent: focal ∝ s<sup>β</sup> (ideal 1, only for models that predict their camera)
 
-- **α**, the depth exponent: depth ∝ s^-α, ideal 0;
-- **β**, the focal exponent: focal ∝ s^β, ideal 1.
+## Highlights
 
-The repository measures both for current metric depth models, explains where the error comes from, and corrects it
-without depth labels.
+- Depth Anything V2 has α = 0.95: almost all of the zoom is read as moving closer.
+- Models that predict their own camera (Depth Pro, MoGe-2, UniDepthV2) do better (α ≈ 0.31–0.36), but their focal
+  grows too little.
+- Given the true camera, the same networks keep their depth (α ≈ 0), so the error is in the focal head.
+- **FocalUnshrink**, a fix with no labels and no training, brings Depth Pro to α = 0.04.
+- **EFT+B**, fine-tuning with a zoom self-consistency loss, brings DA-V2-S to α = 0.05 (KITTI) and 0.07 (NYUv2).
 
-| Part | What it does | Code |
-|---|---|---|
-| Audit | α, β, errors against ground truth under zooms 1–3× on KITTI, NYUv2, DIODE | `src/audit.py`, `scripts/run_audit.py` |
-| Camera intervention | the same networks given the true focal; α+β = 1+α_K for Depth Pro and DA3-Nested | `scripts/make_paper_numbers.py` |
-| Cue split | a 2× zoom split into lost context and magnification | `src/audit.py` (`--cues`) |
-| Semantic regions | α on objects of familiar size vs walls/floors/roads (SegFormer-B5, ADE20K) | `src/regions.py` |
-| Calibration reference | GeoCalib's focal exponent under the same zooms | `src/models.py` (`geocalib`) |
-| Real optical zoom | α and β on SR-RAW, static scenes shot at several focal lengths, against the same zoom done digitally | `src/srraw.py` |
-| FocalUnshrink | training- and label-free inversion of a focal head's shrinkage (β̂ by self-zoom, μ from unlabeled target images) | `src/analysis.py` (`focal_deshrink`) |
-| EFT / EFT+B | fine-tuning DA-V2-S with a zoom self-consistency loss (+ blur invariance) | `src/eft.py`, `scripts/train_eft.py` |
-| EFT-S | frozen network + one learned log-scale per image | `scripts/eft_scale.py` |
-| EFT-F | Depth Pro's focal head tuned with a focal-consistency loss; depth network untouched | `src/eft_focal.py`, `scripts/train_eft_focal.py` |
-| JPEG with zoom | JPEG 75 after a 2× zoom and a 2× zoom of a JPEG, against the plain zoom, complete test sets | `src/audit.py` (`--jpeg-zoom`) |
+## Results
 
-## Layout
+Zooms 1–3×, 800 images (200 each from KITTI, NYUv2, DIODE indoor and outdoor), median over images with a 95%
+bootstrap interval. Full table: [`outputs/tables/table1_pooled.csv`](outputs/tables/table1_pooled.csv).
 
-```
-zoom-equivariance/
-├── src/                  library code
-│   ├── zoom.py           exact crop/resize geometry and the zoomed intrinsics
-│   ├── datasets.py       KITTI val selection, NYUv2 test (654), DIODE val indoor/outdoor; fixed image samples
-│   ├── models.py         one predict(img, K) -> {depth, fx} interface for every model and fine-tuned variant
-│   ├── audit.py          per image and zoom: self-consistency, focal, errors against GT; controls; cue split
-│   ├── regions.py        per-region depth ratios from a semantic segmentation
-│   ├── srraw.py          real optical vs digital zoom on SR-RAW
-│   ├── eft.py            EFT / EFT+B / EFT-S trainers
-│   ├── eft_focal.py      EFT-F: focal-consistency loss on Depth Pro's focal head (cached frozen features)
-│   ├── analysis.py       α/β fits, bootstrap intervals, summaries
-│   └── plotstyle.py      figure style
-├── scripts/              command-line jobs (each one runs on its own; heavy ones on Kaggle)
-├── kaggle/templates/     kernel bodies; scripts/kaggle_build.py packs src/ + scripts into one kernel
-├── notebooks/            analysis notebooks (jupytext .py + executed .ipynb)
-├── tests/                unit tests (no model weights needed; CI runs them on every push)
-├── outputs/results/      every result CSV the paper's numbers come from
-└── outputs/eft/          training logs (checkpoints are not in git)
-```
+| Model | Camera | α (↓, ideal 0) | β (ideal 1) |
+|---|---|---|---|
+| DA-V2-S | pixels only | 0.95 [0.93, 0.99] | – |
+| DA-V2-B | pixels only | 0.85 [0.82, 0.87] | – |
+| ZoeDepth | pixels only | 0.61 [0.58, 0.64] | – |
+| MoGe-2-S | predicts | 0.36 [0.34, 0.38] | 0.56 |
+| UniDepthV2-S | predicts | 0.34 [0.30, 0.40] | 0.45 |
+| Depth Pro | predicts | 0.31 [0.27, 0.34] | 0.65 |
+| Metric3D v2-S | takes the true camera | −0.07 [−0.08, −0.06] | – |
+| Metric3D v2-S | takes the old (un-zoomed) camera | 0.93 [0.92, 0.94] | – |
 
-## Setup
+## Installation
 
 ```bash
+git clone <this repository> && cd zoom-equivariance
 python -m venv .venv && . .venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu   # or a CUDA build
 pip install -r requirements.txt
+
+# two models are installed from their own repositories
 git clone --depth 1 https://github.com/lpiccinelli-eth/UniDepth.git third_party/UniDepth
 pip install --no-deps -e third_party/UniDepth
 git clone --depth 1 https://github.com/YvanYin/Metric3D.git third_party/Metric3D
-pytest && ruff check .
 ```
 
-## Reproducing
-
-All heavy runs went through Kaggle kernels. `scripts/kaggle_build.py <user> <kind> <part>` writes one kernel
-that downloads the data, installs the models and runs a list of jobs; `kaggle kernels push -p kaggle/build/<kind>_<part>`
-starts it. Pass the Kaggle credentials as the `KAGGLE_USERNAME` / `KAGGLE_KEY` environment variables; no key is
-stored in this repository.
-
-| Kernel (`kind part`) | What it runs |
-|---|---|
-| `audit a2`, `audit b` | main audit: 8 models × 4 sets × 200 images (b: Depth Pro, off-centre zooms) |
-| `audit c1`, `audit c2` | larger and newer models (DA3, UniK3D, VGGT, …) |
-| `audit d` | optical-vs-digital, interpolation and JPEG controls; fine ZoomFix grid |
-| `audit fulla`, `audit fullb` | main models on the complete test sets (`results/*__full.csv`; supplement table `tab:full`) |
-| `eft`, `eft baseline`, `eft ablate`, `eft seeds` | EFT, EFT+B, controls, three training seeds |
-| `tpu main` | cue split and EFT-S on the CPU cores of a TPU VM |
-| `tpu camgpu` | MoGe-2 / UniDepthV2 given the true camera; Depth Pro cue split |
-| `tpu calib` | GeoCalib reference and semantic-region α |
-| `tpu focal` | EFT-F training and audit; SR-RAW real optical zoom |
-| `tpu full` | main models except Depth Pro on the complete test sets, as image shards on the TPU VM's CPU cores (merged at the end; CPU fallback for `audit fulla`) |
-| `tpu figs <seq>` | Figure 1 maps of EFT+B, SR-RAW maps of one sequence, SR-RAW inventory (`scripts/srraw_check.py`) |
-| `audit jzgpu-a`, `audit jzgpu-b` | JPEG with a 2× zoom on the complete test sets (`results/*__jzfull.csv`; b: Depth Pro) |
-
-When a kernel is done:
-
-```bash
-kaggle kernels output <user>/zoom-equivariance-<kernel> -p /tmp/out
-cp /tmp/out/results/*.csv outputs/results/
-python scripts/make_paper_numbers.py      # every number and table of the paper, as LaTeX macros -> paper/gen/
-```
-
-Every number in the paper is a LaTeX macro written by `scripts/make_paper_numbers.py` from the CSVs in
-`outputs/results/`; none is typed by hand.
+`requirements-lock.txt` has the exact versions behind every result.
 
 ## Data
 
-Only public data is used, downloaded by the kernels from the original sources:
+```bash
+bash scripts/download.sh     # KITTI depth selection (val), NYUv2 labelled set, DIODE val -> data/raw/
+```
 
-- KITTI depth selection (val) and raw drives disjoint from it (unlabeled training images): cvlibs.net/datasets/kitti
-- NYU Depth v2 labelled set and official split: cs.nyu.edu/~silberman/datasets/nyu_depth_v2.html
-- DIODE val: diode-dataset.org
-- SR-RAW test set (Zhang et al., CVPR 2019; CC BY-NC 4.0): github.com/ceciliavision/zoom-learn-zoom. Its 50 sequences
-  are used; the `aligned/` subfolders (pre-aligned crops without EXIF) are not.
+Sources, licences and the exact image ids of every sample are in [`DATA.md`](DATA.md) and `outputs/samples/`.
+SR-RAW (real optical zoom) is described in `DATA.md` too.
 
-Model weights come from their official Hugging Face or GitHub releases (see `src/models.py`).
+## Quick start
 
-- `DATA.md`: every data source, what is used from it, its ground truth and terms; the exact image ids of every
-  sample are in `outputs/samples/` (`scripts/export_samples.py`, which also checks the train/test drive split).
-- `CHECKPOINTS.md`: every checkpoint and fine-tuned variant with its training configuration.
-- `requirements-lock.txt`: the exact package versions behind every result (`requirements.txt` is the short list).
+Zoom one image and compare the model's depth:
+
+```python
+import sys; sys.path.insert(0, "src")
+import numpy as np
+from PIL import Image
+import models, zoom
+
+model = models.load("depthpro")                 # any name from src/models.py REGISTRY
+img = np.array(Image.open("my_photo.jpg").convert("RGB"))   # uint8 H x W x 3
+
+h, w = img.shape[:2]
+box = zoom.zoom_box(h, w, s=2.0)                # centred crop for a 2x zoom
+img2 = zoom.zoom_image(img, box)                # crop + bicubic resize back to H x W
+
+d1 = model.predict(img)["depth"]
+d2 = model.predict(img2)["depth"]
+d1_crop = zoom.resize_depth(zoom.crop(d1, box), (h, w))
+print("depth ratio, ideal 1:", np.median(d2 / d1_crop))   # about 1/2 means "moved closer"
+```
+
+## Evaluation
+
+```bash
+# audit: alpha, beta and errors against ground truth for one model on several sets
+python scripts/run_audit.py depthpro kitti nyu diode-in diode-out --n 200
+
+# controls used in the paper
+python scripts/run_audit.py depthpro kitti --n 200 --off-centre     # zoom into the four quadrants
+python scripts/run_audit.py depthpro kitti --n 200 --cues           # context loss vs magnification
+python scripts/run_audit.py depthpro kitti --n 200 --jpeg-zoom      # JPEG before / after the zoom
+python scripts/run_audit.py metric3d-s kitti --n 200 --stale-k      # give the old camera after zooming
+
+python scripts/run_regions.py dav2-s kitti nyu --n 200        # alpha on objects vs walls / floors / roads
+python scripts/run_srraw.py dav2-s --root data/raw/srraw/test  # real optical zoom (SR-RAW) vs digital zoom
+```
+
+Each run writes a per-image CSV to `outputs/results/`. Model names: `dav2-s`, `dav2-b`, `dav2-l`, `zoedepth`,
+`depthpro`, `moge2-s/b/l`, `unidepth2-s/b/l`, `unik3d-l`, `metric3d-s/l`, `da3-nested`, `da3-metric-l`,
+`geocalib`, and the `-k` variants (given the true camera).
+
+## Training (EFT)
+
+```bash
+# EFT / EFT+B: fine-tune DA-V2-S with the zoom loss (+ blur term, --w-blur) on unlabeled images
+python scripts/train_eft.py outdoor --images "data/raw/kitti_raw/*/*/image_02/data/*.png"
+python scripts/train_eft.py indoor  --nyu-train
+
+# EFT-S: frozen network, one learned log-scale per image (cache the frozen outputs, then fit)
+python scripts/eft_scale.py cache outdoor --images "data/raw/kitti_raw/*/*/image_02/data/*.png"
+python scripts/eft_scale.py fit   outdoor
+
+# EFT-F: tune only Depth Pro's focal head
+python scripts/train_eft_focal.py --kitti "data/raw/kitti_raw/*/*/image_02/data/*.png" --nyu-train
+```
+
+Only RGB is read; depth labels of the training images are never used. Training settings and every checkpoint are listed in [`CHECKPOINTS.md`](CHECKPOINTS.md). Checkpoints are not in git.
+
+## Reproducing the paper's numbers
+
+All result CSVs are already in `outputs/results/`. To rebuild every table and number:
+
+```bash
+python scripts/make_paper_numbers.py
+```
+
+No number in the paper is typed by hand; all of them come from this script. The large runs were done on Kaggle:
+`scripts/kaggle_build.py` packs `src/` and the job list into a kernel (credentials only through the
+`KAGGLE_USERNAME` / `KAGGLE_KEY` environment variables).
+
+## Repository layout
+
+```
+src/            zoom geometry, datasets, model wrappers, audit, analysis, EFT trainers
+scripts/        command-line entry points (audit, regions, SR-RAW, training, paper numbers)
+kaggle/         kernel templates for the large runs
+notebooks/      analysis notebooks
+tests/          unit tests (no model weights needed)
+outputs/        result CSVs, tables, figures, training logs
+```
+
+Run the tests with `pytest`.
+
+## Acknowledgements
+
+This work builds on the released code and weights of Depth Anything V2, Depth Anything 3, ZoeDepth, Depth Pro,
+MoGe-2, UniDepthV2, UniK3D, Metric3D v2, VGGT, GeoCalib and SegFormer, and on the KITTI, NYUv2, DIODE and SR-RAW
+datasets. We thank their authors.
+
+## Citation
+
+A BibTeX entry will be added after the review.
 
 ## License
 
-Code: MIT (see `LICENSE`). Datasets and model weights keep their own licenses.
+Code: MIT (see [`LICENSE`](LICENSE)). Datasets and model weights keep their own licences.
