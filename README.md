@@ -27,18 +27,19 @@ We measure two numbers per image, with no depth labels needed:
 ## Results
 
 Zooms 1–3×, 800 images (200 each from KITTI, NYUv2, DIODE indoor and outdoor), median over images with a 95%
-bootstrap interval. Full table: [`outputs/tables/table1_pooled.csv`](outputs/tables/table1_pooled.csv).
+interval from a scene-level bootstrap (as in Table 1 of the paper). Per-model CSV summary:
+[`outputs/tables/table1_pooled.csv`](outputs/tables/table1_pooled.csv).
 
 | Model | Camera | α (↓, ideal 0) | β (ideal 1) |
 |---|---|---|---|
-| DA-V2-S | pixels only | 0.95 [0.93, 0.99] | – |
-| DA-V2-B | pixels only | 0.85 [0.82, 0.87] | – |
-| ZoeDepth | pixels only | 0.61 [0.58, 0.64] | – |
-| MoGe-2-S | predicts | 0.36 [0.34, 0.38] | 0.56 |
-| UniDepthV2-S | predicts | 0.34 [0.30, 0.40] | 0.45 |
-| Depth Pro | predicts | 0.31 [0.27, 0.34] | 0.65 |
-| Metric3D v2-S | takes the true camera | −0.07 [−0.08, −0.06] | – |
-| Metric3D v2-S | takes the old (un-zoomed) camera | 0.93 [0.92, 0.94] | – |
+| DA-V2-S | pixels only | 0.95 [0.83, 1.12] | – |
+| DA-V2-B | pixels only | 0.85 [0.76, 0.94] | – |
+| ZoeDepth | pixels only | 0.61 [0.53, 0.75] | – |
+| MoGe-2-S | predicts | 0.36 [0.30, 0.40] | 0.56 |
+| UniDepthV2-S | predicts | 0.34 [0.23, 0.51] | 0.45 |
+| Depth Pro | predicts | 0.31 [0.20, 0.41] | 0.65 |
+| Metric3D v2-S | takes the true camera | −0.07 [−0.11, −0.05] | – |
+| Metric3D v2-S | takes the old (un-zoomed) camera | 0.93 [0.89, 0.95] | – |
 
 ## Installation
 
