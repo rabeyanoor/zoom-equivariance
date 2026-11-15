@@ -2,8 +2,6 @@
 
 **Metric Depth Models Mistake Digital Zoom for Moving Closer**
 
-*CVPR 2027 submission (under double-blind review).*
-
 ![A KITTI image at 1x, 2x and 3x digital zoom: Depth Anything V2 moves the scene closer](outputs/figures/teaser_kitti.png)
 
 Digital zoom (crop the centre, resize back) changes the camera, not the scene. The focal length grows by the zoom
